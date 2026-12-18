@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Muck Trucker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="hud" class="hidden">
+  <div id="hud-left">
+    <div class="stat"><span class="label">TIME</span><span id="time">0:00.00</span></div>
+    <div class="stat"><span class="label">GATES</span><span id="gates">0/0</span></div>
+    <div class="stat"><span class="label">FUEL</span><div class="bar"><div id="fuel"></div></div></div>
+  </div>
+  <div id="hud-right">
+    <div id="speed">0</div><div class="label">KM/H</div>
+    <div id="mudmeter" class="label">&nbsp;</div>
+  </div>
+  <canvas id="minimap" width="140" height="200"></canvas>
+  <div id="toast"></div>
+  <div id="countdown"></div>
+</div>
+
+<div id="menu" class="overlay">
+  <div class="panel">
+    <h1>MUCK<br>TRUCKER</h1>
+    <p class="tag">Plough through bogs. Fly off ramps. Beat the clock.</p>
+    <div id="tracks"></div>
+    <div class="help">
+      <b>W / ↑</b> gas &nbsp; <b>S / ↓</b> brake / reverse &nbsp; <b>A D / ← →</b> steer<br>
+      <b>Space</b> handbrake &nbsp; <b>R</b> reset to last gate &nbsp; <b>M</b> mute &nbsp; <b>Esc</b> menu
+    </div>
+    <p class="small">Mud kills your grip and your speed. Grab red fuel cans, hit every gate, reach the checkered finish.</p>
+  </div>
+</div>
+
+<div id="end" class="overlay hidden">
+  <div class="panel">
+    <h2 id="end-title">FINISHED!</h2>
+    <p id="end-text"></p>
+    <button id="btn-retry">Retry</button>
+    <button id="btn-menu">Track select</button>
+  </div>
+</div>
+
+<div id="touch" class="hidden">
+  <div class="tgroup">
+    <button data-k="left">◀</button><button data-k="right">▶</button>
+  </div>
+  <div class="tgroup">
+    <button data-k="brake">BRAKE</button><button data-k="gas">GAS</button>
+  </div>
+</div>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>

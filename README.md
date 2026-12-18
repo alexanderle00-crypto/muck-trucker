@@ -1,1 +1,59 @@
-# muck-trucker
+# Muck Trucker
+
+An original 3D off-road mud racing game for the browser, built with [three.js](https://threejs.org/). It needs no build step and no install.
+
+![Muck Trucker screenshot](screenshot.png)
+
+Drive a lifted 4x4 down winding dirt tracks. Plough through mud bogs, fly off ramps, collect fuel cans and pass every gate before the clock runs away from you.
+
+## Play
+
+**Online:** enable GitHub Pages (Settings → Pages → Deploy from branch → `main` / root) and open `https://<your-user>.github.io/<repo>/`.
+
+**Locally:** ES modules need an HTTP server, so double-clicking `index.html` won't work:
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open <http://localhost:8000>.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| W / ↑ | Gas |
+| S / ↓ | Brake / reverse |
+| A D / ← → | Steer |
+| Space | Handbrake (slide!) |
+| R | Reset to last gate (+3 s penalty) |
+| M | Mute |
+| Esc | Back to track select |
+
+On phones and tablets, on-screen buttons appear.
+
+## Features
+
+- Three procedurally generated tracks: **Bog Hollow**, **Peat Ridge** and **Swamp Gulch**
+- Mud that drags you down, cuts your grip and sprays everywhere, and slowly coats your truck brown
+- Ramps and crests that launch you into the air
+- A fuel system with collectible cans
+- Gates, a checkered finish, a minimap, and best times saved in your browser
+- A synthesized engine sound (Web Audio, no audio files)
+
+## Project layout
+
+```
+index.html            page + HUD/menus
+style.css             UI styling
+game.js               terrain, truck physics, race logic, rendering
+lib/three.module.js   vendored three.js r160 (MIT, see lib/THREE-LICENSE)
+```
+
+## Credits
+
+This is an original fan project inspired by the mud-racing genre. All code, track design and visuals here are original. It is not affiliated with or endorsed by any existing game or publisher.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
