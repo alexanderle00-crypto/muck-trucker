@@ -8,7 +8,7 @@ Drive a lifted 4x4 down winding dirt tracks. Plough through mud bogs, fly off ra
 
 ## Play
 
-**Online:** enable GitHub Pages (Settings → Pages → Deploy from branch → `main` / root) and open `https://<your-user>.github.io/<repo>/`.
+**Online:** <https://alexanderle00-crypto.github.io/muck-trucker/>. This link works once GitHub Pages is on: Settings → Pages → Deploy from a branch → `main` / root.
 
 **Locally:** ES modules need an HTTP server, so double-clicking `index.html` won't work:
 
