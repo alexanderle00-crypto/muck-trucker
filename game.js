@@ -62,6 +62,12 @@ function makeTrack(cfg) {
   return { cfg, L, hash, vnoise, pathX, ramps, mud, height, roadMask: (x, z) => 1 - smooth(ROAD - 1, ROAD + 3, Math.abs(x - pathX(z))) };
 }
 
+// Storage can be missing or throw (private mode, sandboxed frames): never let it crash the game.
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* not saved */ } },
+};
+
 // ---------------------------------------------------------------- device
 // iPadOS Safari reports itself as a Mac, so detect touch by touch points.
 const isTouch = navigator.maxTouchPoints > 0 || 'ontouchstart' in window || matchMedia('(pointer: coarse)').matches;
@@ -343,7 +349,7 @@ async function enableTilt() {
   } catch (err) { return false; }
 }
 function setTilt(on) {
-  tiltOn = on; localStorage.setItem('muck-trucker-tilt', on ? '1' : '0');
+  tiltOn = on; store.set('muck-trucker-tilt', on ? '1' : '0');
   document.body.classList.toggle('tilt', on);
   $('btn-tilt').textContent = 'Steering: ' + (on ? 'Tilt iPad' : 'Buttons');
 }
@@ -402,7 +408,7 @@ function renderMenu() {
   const box = $('tracks'); box.innerHTML = '';
   TRACKS.forEach((t, i) => {
     const b = document.createElement('button'); b.className = 'track-btn';
-    const best = localStorage.getItem(bestKey(i));
+    const best = store.get(bestKey(i));
     b.innerHTML = `<span>${t.name}<br><small>${t.desc}</small></span><span><small>BEST</small><br>${best ? fmt(+best) : '--'}</span>`;
     b.onclick = () => startRace(i);
     box.appendChild(b);
@@ -439,9 +445,9 @@ function finish(success, reason) {
   state = 'finished';
   $('end').classList.remove('hidden'); showTouchUI(false);
   if (success) {
-    const prev = +localStorage.getItem(bestKey(trackIdx)) || Infinity;
+    const prev = +store.get(bestKey(trackIdx)) || Infinity;
     const isBest = raceTime < prev;
-    if (isBest) localStorage.setItem(bestKey(trackIdx), raceTime);
+    if (isBest) store.set(bestKey(trackIdx), raceTime);
     $('end-title').textContent = 'FINISHED!';
     $('end-text').innerHTML = `${TRACKS[trackIdx].name}<br><b style="font-size:32px">${fmt(raceTime)}</b><br>${isBest ? '🏆 New best time!' : 'Best: ' + fmt(prev)}<br>Truck ${Math.round(car.dirt * 100)}% covered in mud`;
     blip(660, 0.2); setTimeout(() => blip(880, 0.3), 180);
@@ -471,7 +477,7 @@ $('btn-mute').onclick = toggleMute;
 document.addEventListener('visibilitychange', () => { if (document.hidden) togglePause(true); });
 if (isTouch) {
   $('touch-opts').classList.remove('hidden');
-  if (localStorage.getItem('muck-trucker-tilt') === '1') setTilt(true);
+  if (store.get('muck-trucker-tilt') === '1') setTilt(true);
   $('btn-tilt').onclick = async () => {
     if (tiltOn) return setTilt(false);
     if (await enableTilt()) { setTilt(true); toast('Tilt the iPad to steer', 1.5); }
