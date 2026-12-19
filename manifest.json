@@ -1,6 +1,6 @@
 {
-  "name": "Muck Trucker",
-  "short_name": "Muck Trucker",
+  "name": "Muckline",
+  "short_name": "Muckline",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

@@ -3,86 +3,167 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Muckline</title>
+<meta name="claude:search" content="A 3D downhill mountain bike game in the browser. Ride muddy downhill trails, dirt jump parks and wooden ramp courses, pump for speed, pop off lips and land backflips, 360s, whips and barspins. Earn coins to unlock bikes in the garage and watch replays. Works with a keyboard or iPad touch controls.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Muck Trucker">
-<meta name="theme-color" content="#2a1d12">
+<meta name="apple-mobile-web-app-title" content="Muckline">
+<meta name="theme-color" content="#16241b">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
-<title>Muck Trucker</title>
-<meta name="claude:search" content="A 3D off-road mud racing game in the browser. Drive a lifted 4x4 down three dirt tracks, plough through mud bogs, jump off ramps, grab fuel cans and pass every gate before the clock. Works with a keyboard or iPad touch controls. A low-poly arcade truck racer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;600;800&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="hud" class="hidden">
-  <div id="hud-left">
-    <div class="stat"><span class="label">TIME</span><span id="time">0:00.00</span></div>
-    <div class="stat"><span class="label">GATES</span><span id="gates">0/0</span></div>
-    <div class="stat"><span class="label">FUEL</span><div class="bar"><div id="fuel"></div></div></div>
-  </div>
-  <div id="hud-right">
-    <div id="speed">0</div><div class="label">KM/H</div>
-    <div id="mudmeter" class="label">&nbsp;</div>
-  </div>
-  <canvas id="minimap" width="140" height="200"></canvas>
-  <div id="toast"></div>
-  <div id="countdown"></div>
-</div>
+<div id="loading">Loading trails…</div>
 
-<div id="menu" class="overlay">
-  <div class="panel">
-    <h1>MUCK<br>TRUCKER</h1>
-    <p class="tag">Plough through bogs. Fly off ramps. Beat the clock.</p>
-    <div id="tracks"></div>
-    <div id="touch-opts" class="hidden">
-      <button id="btn-tilt" class="opt">Steering: Buttons</button>
-      <p class="small">Tip: in Safari tap Share → <b>Add to Home Screen</b> to play full screen.</p>
+<div id="views"></div>
+
+<div id="coins" class="hidden"><i class="coin"></i><b id="coin-n">0</b></div>
+
+<section id="s-lobby" class="screen">
+  <div class="side">
+    <h1>Muck<br>line</h1>
+    <p class="sub">Downhill, dirt jumps and freestyle tricks. Pump the backsides, pop the lips, land it clean.</p>
+    <nav>
+      <button class="big" data-go="courses">Ride</button>
+      <button class="big alt" data-go="versus">2 players</button>
+      <button data-go="garage">Garage</button>
+      <button data-go="replays">Replays</button>
+      <button data-go="controls">Controls</button>
+      <button data-go="settings">Settings</button>
+    </nav>
+    <p class="fine">An original fan-made game. Coins and bikes are saved on this device.</p>
+  </div>
+</section>
+
+<section id="s-courses" class="screen hidden">
+  <div class="side">
+    <h2>Pick a trail</h2>
+    <div id="course-list" class="list"></div>
+    <button class="back" data-go="lobby">Back</button>
+  </div>
+</section>
+
+<section id="s-versus" class="screen hidden">
+  <div class="side wide">
+    <h2>2 players</h2>
+    <p class="fine">Two riders, one screen, same trail. Highest total score wins: tricks plus time bonus.</p>
+    <h3>Split the screen</h3>
+    <div class="seg wide3" id="vs-layout">
+      <button data-val="lr">Left | Right</button>
+      <button data-val="tb">Top / Bottom</button>
+      <button data-val="ftf">Face to face</button>
     </div>
-    <div class="help keyboard-only">
-      <b>W / ↑</b> gas &nbsp; <b>S / ↓</b> brake / reverse &nbsp; <b>A D / ← →</b> steer<br>
-      <b>Space</b> handbrake &nbsp; <b>R</b> reset to last gate &nbsp; <b>M</b> mute &nbsp; <b>P</b> pause &nbsp; <b>Esc</b> menu
+    <p class="fine">Face to face flips the top half, so you can sit across from each other with the iPad flat on a table.</p>
+    <div class="vs-grid">
+      <div><h3>Player 1</h3><div class="pick" id="vs-b0"></div><div class="sw" id="vs-c0"></div></div>
+      <div><h3>Player 2</h3><div class="pick" id="vs-b1"></div><div class="sw" id="vs-c1"></div></div>
     </div>
-    <p class="small">Mud kills your grip and your speed. Grab red fuel cans, hit every gate, reach the checkered finish.</p>
+    <h3>Pick a trail to start</h3>
+    <div id="vs-courses" class="list"></div>
+    <button class="back" data-go="lobby">Back</button>
   </div>
+</section>
+
+<section id="s-garage" class="screen hidden">
+  <div class="side">
+    <h2>Garage</h2>
+    <div id="bike-list" class="list"></div>
+    <h3>Frame colour</h3>
+    <div id="swatches"></div>
+    <button class="back" data-go="lobby">Back</button>
+  </div>
+</section>
+
+<section id="s-replays" class="screen hidden">
+  <div class="side">
+    <h2>Replays</h2>
+    <div id="replay-list" class="list"></div>
+    <p class="fine">Runs from this session. They clear when you close the page.</p>
+    <button class="back" data-go="lobby">Back</button>
+  </div>
+</section>
+
+<section id="s-controls" class="screen hidden">
+  <div class="side wide">
+    <h2>Controls</h2>
+    <table class="keys">
+      <tr><th></th><th>Keyboard</th><th>Touch</th></tr>
+      <tr><td>Pedal</td><td>W / ↑</td><td>PEDAL</td></tr>
+      <tr><td>Brake</td><td>S / ↓</td><td>BRAKE</td></tr>
+      <tr><td>Steer</td><td>A D / ← →</td><td>◀ ▶</td></tr>
+      <tr><td>Pump / pop</td><td>Hold Space, release on a lip or backside</td><td>Hold POP, release</td></tr>
+      <tr><td>Backflip / frontflip</td><td>In the air: S / W</td><td>In the air: BRAKE / PEDAL</td></tr>
+      <tr><td>Spin (360)</td><td>In the air: A / D</td><td>In the air: ◀ ▶</td></tr>
+      <tr><td>Whip</td><td>Q / E (let go before landing)</td><td>WHIP</td></tr>
+      <tr><td>Barspin</td><td>F</td><td>BAR</td></tr>
+      <tr><td>Back to checkpoint</td><td>R</td><td>↺</td></tr>
+      <tr><td>Pause</td><td>P / Esc</td><td>❚❚</td></tr>
+    </table>
+    <h3>2 players on one keyboard</h3>
+    <table class="keys">
+      <tr><th></th><th>Player 1</th><th>Player 2</th></tr>
+      <tr><td>Pedal / brake</td><td>W / S</td><td>↑ / ↓</td></tr>
+      <tr><td>Steer, spin</td><td>A / D</td><td>← / →</td></tr>
+      <tr><td>Pump / pop</td><td>Space</td><td>Right Shift or Enter</td></tr>
+      <tr><td>Whip</td><td>Q / E</td><td>. / ,</td></tr>
+      <tr><td>Barspin</td><td>F</td><td>/</td></tr>
+      <tr><td>Checkpoint</td><td>R</td><td>Backspace</td></tr>
+    </table>
+    <p class="fine">On iPad each player gets their own buttons in their half of the screen.</p>
+    <p class="fine">Land with the bike lined up with the slope. Too nose-up, too nose-down, sideways, mid-barspin or mid-whip and you wipe out. Tricks only count on a clean landing.</p>
+    <button class="back" data-go="lobby">Back</button>
+  </div>
+</section>
+
+<section id="s-settings" class="screen hidden">
+  <div class="side">
+    <h2>Settings</h2>
+    <div class="set"><span>Graphics</span><div class="seg" data-set="quality"><button data-val="low">Low</button><button data-val="high">High</button></div></div>
+    <div class="set"><span>Sound</span><div class="seg" data-set="sound"><button data-val="off">Off</button><button data-val="on">On</button></div></div>
+    <div class="set"><span>Touch buttons</span><div class="seg" data-set="btn"><button data-val="s">S</button><button data-val="m">M</button><button data-val="l">L</button></div></div>
+    <div class="set"><span>Hints</span><div class="seg" data-set="hints"><button data-val="off">Off</button><button data-val="on">On</button></div></div>
+    <button id="b-wipe" class="ghost">Reset progress</button>
+    <button class="back" data-go="lobby">Back</button>
+  </div>
+</section>
+
+<section id="s-pause" class="screen dim hidden">
+  <div class="card">
+    <h2>Paused</h2>
+    <button id="b-resume" class="big">Resume</button>
+    <button id="b-restart">Restart run</button>
+    <button id="b-quit">Quit to lobby</button>
+  </div>
+</section>
+
+<section id="s-results" class="screen dim hidden">
+  <div class="card">
+    <h2 id="r-title">Run complete</h2>
+    <div id="r-stats"></div>
+    <button id="b-again" class="big">Ride again</button>
+    <button id="b-watch">Watch replay</button>
+    <button id="b-lobby">Lobby</button>
+  </div>
+</section>
+
+<div id="replay-bar" class="hidden">
+  <button id="rp-play">Pause</button>
+  <input id="rp-scrub" type="range" min="0" max="1000" value="0" aria-label="Replay position">
+  <button id="rp-speed">1×</button>
+  <button id="rp-cam">Chase cam</button>
+  <button id="rp-exit">Exit</button>
 </div>
 
-<div id="pause" class="overlay hidden">
-  <div class="panel">
-    <h2>PAUSED</h2>
-    <button id="btn-resume">Resume</button>
-    <button id="btn-restart">Restart</button>
-    <button id="btn-quit">Track select</button>
-    <br><button id="btn-mute" class="opt">Sound: On</button>
-  </div>
-</div>
-
-<div id="rotate" class="overlay hidden"><div class="panel"><h2>↻</h2><p>Turn your iPad sideways to play.</p></div></div>
-
-<div id="end" class="overlay hidden">
-  <div class="panel">
-    <h2 id="end-title">FINISHED!</h2>
-    <p id="end-text"></p>
-    <button id="btn-retry">Retry</button>
-    <button id="btn-menu">Track select</button>
-  </div>
-</div>
-
-<div id="touch" class="hidden">
-  <div class="tgroup steer-btns">
-    <div class="tbtn" data-k="left">◀</div><div class="tbtn" data-k="right">▶</div>
-  </div>
-  <div class="tgroup right">
-    <div class="tbtn small" data-k="hand">DRIFT</div>
-    <div class="tbtn" data-k="brake">BRAKE</div>
-    <div class="tbtn gas" data-k="gas">GAS</div>
-  </div>
-</div>
 <div id="touch-top" class="hidden">
-  <button id="btn-pause" aria-label="Pause">❚❚</button>
-  <button id="btn-reset" aria-label="Reset to last gate">↺</button>
+  <button id="t-pause" aria-label="Pause">❚❚</button>
 </div>
+
+<div id="rotate" class="hidden"><div class="card"><h2>Turn sideways</h2><p>Muckline plays in landscape.</p></div></div>
 
 <script type="module" src="game.js"></script>
 </body>
