@@ -8,7 +8,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--pine); color: var(--bone);
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
   touch-action: none; overscroll-behavior: none; position: fixed; width: 100%; }
-canvas { display: block; }
+canvas { display: block; position: fixed; top: 0; left: 0; flex: none; }
 body, #replay-bar, #touch-top, #coins, .card, .side, button, input { pointer-events: auto; }
 .hidden { display: none !important; }
 h1, h2, h3 { font-family: "Archivo Black", "Archivo", sans-serif; font-weight: 400; margin: 0; line-height: 1.02; }
@@ -79,7 +79,7 @@ table.keys { border-collapse: collapse; font-size: 15px; width: 100%; }
 #views.lr .view[data-p="1"] { left: 50%; }
 #views.tb .view[data-p="0"], #views.ftf .view[data-p="0"] { top: 50%; }
 #views.tb .view[data-p="1"], #views.ftf .view[data-p="1"] { bottom: 50%; }
-#views.ftf .view[data-p="1"] { transform: rotate(180deg); }
+#views.tb .view[data-p="1"] { transform: rotate(180deg); }
 #views.split .view { box-shadow: inset 0 0 0 2px #0e1511; }
 .hud-tl { position: absolute; top: calc(14px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); display: flex; flex-direction: column; gap: 8px; }
 .chip { background: #16241bc8; border-radius: 12px; padding: 7px 14px; display: flex; gap: 14px; justify-content: space-between; min-width: 170px; align-items: baseline; }

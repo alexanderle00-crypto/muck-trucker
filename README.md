@@ -21,8 +21,7 @@ Ride down muddy trails where gravity and momentum do most of the work. Pump the 
 Choose **2 players** in the lobby, then pick how to split the screen:
 
 - **Left | Right:** two halves side by side.
-- **Top / Bottom:** two halves stacked.
-- **Face to face:** stacked, with the top half flipped so two people can sit across from each other with the iPad flat on a table. This works with the iPad upright too.
+- **Top / Bottom:** two halves stacked, with the top half upside down so two people can sit across from each other with the iPad flat on a table. It works with the iPad upright or sideways.
 
 Each player gets their own camera, score and full set of touch buttons. The highest total (tricks plus time bonus) wins.
 

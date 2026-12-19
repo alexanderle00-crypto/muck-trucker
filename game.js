@@ -829,7 +829,7 @@ function riderCam(r, dt, snap) {
     const p = r.bike.rider.position;
     r.cam.position.lerp(tv.set(p.x + 3, p.y + 2.5, p.z + 4), damp(2, dt)); r.cam.lookAt(p);
   } else chaseCam(r, dt, B.x, B.y, B.z, B.h, B.air, snap);
-  if (layout === 'ftf' && r.idx === 1 && riders.length > 1) r.cam.rotateZ(Math.PI);   // face-to-face: top view upside down
+  if (layout === 'tb' && r.idx === 1 && riders.length > 1) r.cam.rotateZ(Math.PI);    // top / bottom: top view upside down for the player across
 }
 function sunFollow(x, y, z) { sun.position.set(x + 25, y + 50, z + 15); sun.target.position.set(x, y, z); }
 
@@ -918,7 +918,7 @@ const swatchHTML = sel => COLORS.map((c, i) => `<button aria-label="Colour ${i +
 
 // ---- 2-player setup
 function renderVersus() {
-  save.layout = save.layout || 'lr'; save.p2bike = save.p2bike || 'jumper'; save.p2color = save.p2color ?? 1;
+  if (save.layout !== 'tb') save.layout = 'lr'; save.p2bike = save.p2bike || 'jumper'; save.p2color = save.p2color ?? 1;
   document.querySelectorAll('#vs-layout button').forEach(b => { b.classList.toggle('on', b.dataset.val === save.layout); b.onclick = () => { save.layout = b.dataset.val; persist(); renderVersus(); }; });
   for (const p of [0, 1]) {
     const bk = p ? 'p2bike' : 'bike', ck = p ? 'p2color' : 'color';
@@ -967,7 +967,7 @@ function startRun(courseId, players) {
   clearRiders();
   riders = [makeRider(0, bikeById(save.bike), save.color)];
   if (players > 1) riders.push(makeRider(1, bikeById(save.p2bike || 'jumper'), save.p2color ?? 1));
-  layout = players > 1 ? (save.layout || 'lr') : 'solo';
+  layout = players > 1 ? (save.layout === 'tb' || save.layout === 'ftf' ? 'tb' : 'lr') : 'solo';
   for (const s of SCREENS) $('s-' + s).classList.add('hidden');
   for (const id of ['coins', 's-pause', 's-results', 'replay-bar']) $(id).classList.add('hidden');
   $('touch-top').classList.toggle('hidden', !isTouch);
@@ -1111,7 +1111,7 @@ function replayStep(dt, snap) {
 // =============================================================== main loop
 function checkRotate() {
   const portrait = innerHeight > innerWidth;
-  const stacked = riders.length > 1 && (layout === 'tb' || layout === 'ftf') && (mode === 'run' || mode === 'paused');
+  const stacked = riders.length > 1 && layout === 'tb' && (mode === 'run' || mode === 'paused');
   $('rotate').classList.toggle('hidden', !(isTouch && portrait && (mode === 'run' || mode === 'paused' || mode === 'replay') && !stacked));
 }
 let last = performance.now();
