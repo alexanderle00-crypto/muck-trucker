@@ -28,9 +28,19 @@ Then open <http://localhost:8000>.
 | Space | Handbrake (slide!) |
 | R | Reset to last gate (+3 s penalty) |
 | M | Mute |
+| P | Pause |
 | Esc | Back to track select |
 
-On phones and tablets, on-screen buttons appear.
+## Playing on iPad
+
+Open the link in Safari and hold the iPad sideways.
+
+- **Touch controls:** ◀ ▶ on the left; **DRIFT**, **BRAKE** and **GAS** on the right. Use several fingers at once, and slide a thumb between ◀ and ▶ without lifting it.
+- **Pause** ❚❚ and **reset** ↺ buttons sit at the top of the screen. The game also pauses itself when you leave Safari.
+- **Tilt steering:** tap **Steering: Buttons** on the menu to switch to tilt, then allow motion access. Hold the iPad sideways like a steering wheel.
+- **Full screen:** in Safari tap Share → **Add to Home Screen**. The game then opens full screen from its own icon.
+
+Phones work the same way, but the iPad is the target.
 
 ## Features
 

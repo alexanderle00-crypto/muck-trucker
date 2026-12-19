@@ -62,9 +62,14 @@ function makeTrack(cfg) {
   return { cfg, L, hash, vnoise, pathX, ramps, mud, height, roadMask: (x, z) => 1 - smooth(ROAD - 1, ROAD + 3, Math.abs(x - pathX(z))) };
 }
 
+// ---------------------------------------------------------------- device
+// iPadOS Safari reports itself as a Mac, so detect touch by touch points.
+const isTouch = navigator.maxTouchPoints > 0 || 'ontouchstart' in window || matchMedia('(pointer: coarse)').matches;
+if (isTouch) document.body.classList.add('touch');
+
 // ---------------------------------------------------------------- renderer
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const renderer = new THREE.WebGLRenderer({ antialias: !isTouch, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -78,7 +83,7 @@ const camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, 0.1, 80
 scene.add(new THREE.HemisphereLight(0xfff1d6, 0x4a3520, 0.9));
 const sun = new THREE.DirectionalLight(0xfff0d0, 1.6);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(isTouch ? 1024 : 2048, isTouch ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 200 });
 sun.shadow.bias = -0.0008;
 scene.add(sun, sun.target);
@@ -171,7 +176,7 @@ function buildWorld(cfg) {
   // trees and rocks
   const trunkGeo = new THREE.CylinderGeometry(0.3, 0.45, 3, 6); trunkGeo.translate(0, 1.5, 0);
   const crownGeo = new THREE.ConeGeometry(2.4, 7, 7); crownGeo.translate(0, 6, 0);
-  const nTrees = 700;
+  const nTrees = isTouch ? 420 : 700;
   const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshLambertMaterial({ color: 0x4a3220 }), nTrees);
   const crowns = new THREE.InstancedMesh(crownGeo, new THREE.MeshLambertMaterial({ color: 0x2f5a2a }), nTrees);
   crowns.castShadow = true;
@@ -291,23 +296,74 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyR' && state === 'racing') resetToCheckpoint();
   if (e.code === 'KeyM') toggleMute();
   if (e.code === 'Escape' && state !== 'menu') showMenu();
+  if (e.code === 'KeyP') togglePause();
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
+// Multi-touch: every finger is tracked on its own, and a finger can slide
+// from one button to another (e.g. from ◀ to ▶) without lifting.
 const touch = {};
-document.querySelectorAll('#touch button').forEach(b => {
-  const k = b.dataset.k;
-  b.addEventListener('pointerdown', e => { touch[k] = true; e.preventDefault(); });
-  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, () => { touch[k] = false; });
+const fingers = new Map();
+const touchBtns = [...document.querySelectorAll('.tbtn')];
+function refreshTouch() {
+  for (const b of touchBtns) touch[b.dataset.k] = false;
+  for (const k of fingers.values()) if (k) touch[k] = true;
+  for (const b of touchBtns) b.classList.toggle('on', !!touch[b.dataset.k]);
+}
+function fingerAt(e) {
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const b = el && el.closest && el.closest('.tbtn');
+  return b ? b.dataset.k : null;
+}
+const touchLayer = document.getElementById('touch');
+touchLayer.addEventListener('pointerdown', e => { fingers.set(e.pointerId, fingerAt(e)); refreshTouch(); e.preventDefault(); });
+addEventListener('pointermove', e => { if (fingers.has(e.pointerId)) { fingers.set(e.pointerId, fingerAt(e)); refreshTouch(); } });
+for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if (fingers.delete(e.pointerId)) refreshTouch(); });
+function clearTouch() { fingers.clear(); refreshTouch(); }
+// stop Safari zoom / callouts / scrolling
+for (const ev of ['gesturestart', 'gesturechange', 'dblclick', 'contextmenu']) addEventListener(ev, e => e.preventDefault());
+document.addEventListener('touchmove', e => { if (!e.target.closest('.overlay')) e.preventDefault(); }, { passive: false });
+
+// Tilt steering (hold the iPad like a steering wheel, sideways).
+let tiltOn = false, tiltRaw = 0, tiltZero = 0, tiltSeen = false;
+function screenAngle() { return (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0; }
+addEventListener('deviceorientation', e => {
+  if (e.beta == null) return;
+  tiltSeen = true;
+  const a = ((screenAngle() % 360) + 360) % 360;
+  // In landscape the steering axis is beta; its sign flips with which way the iPad is turned.
+  tiltRaw = a === 90 ? -e.beta : a === 270 ? e.beta : e.gamma;
 });
-const isTouch = matchMedia('(pointer: coarse)').matches;
+async function enableTilt() {
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      if (await DeviceOrientationEvent.requestPermission() !== 'granted') return false;
+    }
+    return true;
+  } catch (err) { return false; }
+}
+function setTilt(on) {
+  tiltOn = on; localStorage.setItem('muck-trucker-tilt', on ? '1' : '0');
+  document.body.classList.toggle('tilt', on);
+  $('btn-tilt').textContent = 'Steering: ' + (on ? 'Tilt iPad' : 'Buttons');
+}
+function tiltSteer() {
+  if (!tiltOn || !tiltSeen) return null;
+  const d = tiltRaw - tiltZero;
+  const v = clamp(d / 22, -1, 1);
+  return Math.abs(v) < 0.06 ? 0 : v;
+}
+
 function input() {
+  const left = keys.KeyA || keys.ArrowLeft || touch.left, right = keys.KeyD || keys.ArrowRight || touch.right;
+  let steer = (left ? 1 : 0) - (right ? 1 : 0);
+  const t = tiltSteer();
+  if (t !== null && !left && !right) steer = t;
   return {
     gas: keys.KeyW || keys.ArrowUp || touch.gas,
     brake: keys.KeyS || keys.ArrowDown || touch.brake,
-    left: keys.KeyA || keys.ArrowLeft || touch.left,
-    right: keys.KeyD || keys.ArrowRight || touch.right,
-    hand: keys.Space,
+    steer,
+    hand: keys.Space || touch.hand,
   };
 }
 
@@ -325,7 +381,8 @@ function initAudio() {
     eng = { o1, o2, gn };
   } catch (e) { actx = null; }
 }
-function toggleMute() { muted = !muted; toast(muted ? 'MUTED' : 'SOUND ON', 0.8); }
+function toggleMute() { muted = !muted; toast(muted ? 'MUTED' : 'SOUND ON', 0.8); $('btn-mute').textContent = 'Sound: ' + (muted ? 'Off' : 'On'); }
+addEventListener('pointerdown', () => { if (actx && actx.state !== 'running') actx.resume(); });
 function blip(freq, dur = 0.15) {
   if (!actx || muted) return;
   const o = actx.createOscillator(), g = actx.createGain();
@@ -351,9 +408,10 @@ function renderMenu() {
     box.appendChild(b);
   });
 }
+function showTouchUI(on) { $('touch').classList.toggle('hidden', !(on && isTouch)); $('touch-top').classList.toggle('hidden', !(on && isTouch)); if (!on) clearTouch(); }
 function showMenu() {
   state = 'menu'; renderMenu();
-  $('menu').classList.remove('hidden'); $('end').classList.add('hidden'); $('hud').classList.add('hidden'); $('touch').classList.add('hidden');
+  $('menu').classList.remove('hidden'); $('end').classList.add('hidden'); $('pause').classList.add('hidden'); $('hud').classList.add('hidden'); showTouchUI(false);
   if (eng) eng.gn.gain.setTargetAtTime(0, actx.currentTime, 0.1);
 }
 
@@ -368,8 +426,9 @@ function startRace(i) {
   placeCar(x0, z0, headingAt(world.track, z0));
   car.fuel = 100; car.dirt = 0; car.nextGate = 0; car.cp = { x: x0, z: z0, h: car.h };
   raceTime = 0; countdown = 3.5; state = 'countdown';
-  $('menu').classList.add('hidden'); $('end').classList.add('hidden'); $('hud').classList.remove('hidden');
-  $('touch').classList.toggle('hidden', !isTouch);
+  $('menu').classList.add('hidden'); $('end').classList.add('hidden'); $('pause').classList.add('hidden'); $('hud').classList.remove('hidden');
+  showTouchUI(true);
+  tiltZero = 0;   // level = straight; hold the iPad level-ish sideways
   snapCamera();
 }
 function resetToCheckpoint() {
@@ -378,7 +437,7 @@ function resetToCheckpoint() {
 }
 function finish(success, reason) {
   state = 'finished';
-  $('end').classList.remove('hidden'); $('touch').classList.add('hidden');
+  $('end').classList.remove('hidden'); showTouchUI(false);
   if (success) {
     const prev = +localStorage.getItem(bestKey(trackIdx)) || Infinity;
     const isBest = raceTime < prev;
@@ -393,6 +452,35 @@ function finish(success, reason) {
   }
 }
 $('btn-retry').onclick = () => startRace(trackIdx);
+let pausedFrom = null;
+function togglePause(force) {
+  const want = force ?? (state !== 'paused');
+  if (want && (state === 'racing' || state === 'countdown')) {
+    pausedFrom = state; state = 'paused'; $('pause').classList.remove('hidden'); showTouchUI(false);
+    if (eng) eng.gn.gain.setTargetAtTime(0, actx.currentTime, 0.05);
+  } else if (!want && state === 'paused') {
+    state = pausedFrom; $('pause').classList.add('hidden'); showTouchUI(true);
+  }
+}
+$('btn-pause').onclick = () => togglePause(true);
+$('btn-reset').onclick = () => { if (state === 'racing') resetToCheckpoint(); };
+$('btn-resume').onclick = () => togglePause(false);
+$('btn-restart').onclick = () => startRace(trackIdx);
+$('btn-quit').onclick = showMenu;
+$('btn-mute').onclick = toggleMute;
+document.addEventListener('visibilitychange', () => { if (document.hidden) togglePause(true); });
+if (isTouch) {
+  $('touch-opts').classList.remove('hidden');
+  if (localStorage.getItem('muck-trucker-tilt') === '1') setTilt(true);
+  $('btn-tilt').onclick = async () => {
+    if (tiltOn) return setTilt(false);
+    if (await enableTilt()) { setTilt(true); toast('Tilt the iPad to steer', 1.5); }
+    else toast('Tilt not allowed. Using buttons.', 1.8);
+  };
+}
+// portrait warning on phones/tablets
+function checkRotate() { $('rotate').classList.toggle('hidden', !(isTouch && innerHeight > innerWidth)); }
+addEventListener('resize', checkRotate); checkRotate();
 $('btn-menu').onclick = showMenu;
 
 let toastTimer = 0;
@@ -412,7 +500,7 @@ function updateCar(dt) {
   const maxF = lerp(lerp(34, 22, off), 17, mud);
 
   // steering
-  const steerIn = (inp.left ? 1 : 0) - (inp.right ? 1 : 0);
+  const steerIn = inp.steer || 0;
   car.steer = lerp(car.steer, steerIn, 1 - Math.exp(-8 * dt));
 
   if (grounded) {
@@ -589,6 +677,7 @@ function frame(now) {
   }
 
   let vF = 0, mud = 0;
+  if (state === 'paused') { renderer.render(scene, camera); return; }
   if (state === 'menu') {
     const t = now * 0.0001;
     camera.position.set(car.x + Math.sin(t) * 22, car.y + 9, car.z + Math.cos(t) * 22);

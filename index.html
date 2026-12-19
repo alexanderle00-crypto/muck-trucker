@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Muck Trucker">
+<meta name="theme-color" content="#2a1d12">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
 <title>Muck Trucker</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -27,13 +35,29 @@
     <h1>MUCK<br>TRUCKER</h1>
     <p class="tag">Plough through bogs. Fly off ramps. Beat the clock.</p>
     <div id="tracks"></div>
-    <div class="help">
+    <div id="touch-opts" class="hidden">
+      <button id="btn-tilt" class="opt">Steering: Buttons</button>
+      <p class="small">Tip: in Safari tap Share → <b>Add to Home Screen</b> to play full screen.</p>
+    </div>
+    <div class="help keyboard-only">
       <b>W / ↑</b> gas &nbsp; <b>S / ↓</b> brake / reverse &nbsp; <b>A D / ← →</b> steer<br>
-      <b>Space</b> handbrake &nbsp; <b>R</b> reset to last gate &nbsp; <b>M</b> mute &nbsp; <b>Esc</b> menu
+      <b>Space</b> handbrake &nbsp; <b>R</b> reset to last gate &nbsp; <b>M</b> mute &nbsp; <b>P</b> pause &nbsp; <b>Esc</b> menu
     </div>
     <p class="small">Mud kills your grip and your speed. Grab red fuel cans, hit every gate, reach the checkered finish.</p>
   </div>
 </div>
+
+<div id="pause" class="overlay hidden">
+  <div class="panel">
+    <h2>PAUSED</h2>
+    <button id="btn-resume">Resume</button>
+    <button id="btn-restart">Restart</button>
+    <button id="btn-quit">Track select</button>
+    <br><button id="btn-mute" class="opt">Sound: On</button>
+  </div>
+</div>
+
+<div id="rotate" class="overlay hidden"><div class="panel"><h2>↻</h2><p>Turn your iPad sideways to play.</p></div></div>
 
 <div id="end" class="overlay hidden">
   <div class="panel">
@@ -45,12 +69,18 @@
 </div>
 
 <div id="touch" class="hidden">
-  <div class="tgroup">
-    <button data-k="left">◀</button><button data-k="right">▶</button>
+  <div class="tgroup steer-btns">
+    <div class="tbtn" data-k="left">◀</div><div class="tbtn" data-k="right">▶</div>
   </div>
-  <div class="tgroup">
-    <button data-k="brake">BRAKE</button><button data-k="gas">GAS</button>
+  <div class="tgroup right">
+    <div class="tbtn small" data-k="hand">DRIFT</div>
+    <div class="tbtn" data-k="brake">BRAKE</div>
+    <div class="tbtn gas" data-k="gas">GAS</div>
   </div>
+</div>
+<div id="touch-top" class="hidden">
+  <button id="btn-pause" aria-label="Pause">❚❚</button>
+  <button id="btn-reset" aria-label="Reset to last gate">↺</button>
 </div>
 
 <script type="module" src="game.js"></script>
