@@ -1,6 +1,7 @@
 // Muckline — an original 3D downhill / dirt-jump mountain bike game.
 // Plain ES modules + three.js, no build step.
 import * as THREE from './lib/three.module.js';
+import { openLink, cleanCode, CODE_LEN } from './net.js';
 
 // =============================================================== helpers
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -462,7 +463,8 @@ function sfx(kind, amt = 1) {
 
 // =============================================================== players & input
 // Each rider owns its physics state, bike model, camera and HUD. One rider = solo,
-// two riders = split screen on one display.
+// two riders = split screen on one display, or this device plus a remote rider (r.remote)
+// when two devices are linked. The local rider is always riders[0] in that case.
 const KEYMAP = [
   { pedal: ['KeyW'], brake: ['KeyS'], left: ['KeyA'], right: ['KeyD'], crouch: ['Space'], whipL: ['KeyQ'], whipR: ['KeyE'], bar: ['KeyF'] },
   { pedal: ['ArrowUp'], brake: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], crouch: ['ShiftRight', 'Numpad0', 'Enter'], whipL: ['Period'], whipR: ['Comma'], bar: ['Slash'] },
@@ -472,11 +474,12 @@ const keys = {}, bots = [{}, {}], touchState = [{}, {}];
 let riders = [], layout = 'solo';
 
 addEventListener('keydown', e => {
+  if (e.target.matches && e.target.matches('input:not([type=range])')) return;     // typing a code
   if (e.repeat) return;
   keys[e.code] = true;
   if (mode === 'run') {
     if (e.code === 'KeyR' && riders[0]) respawn(riders[0]);
-    if (e.code === 'Backspace' && riders[1]) respawn(riders[1]);
+    if (e.code === 'Backspace' && riders[1] && !riders[1].remote) respawn(riders[1]);
   }
   if ((e.code === 'KeyP' || e.code === 'Escape') && (mode === 'run' || mode === 'paused')) togglePause();
   if (e.code === 'KeyC' && mode === 'replay') cycleCam();
@@ -509,7 +512,7 @@ document.addEventListener('touchmove', e => { if (!e.target.closest('.side, .car
 addEventListener('pointerdown', () => { if (AC && AC.state !== 'running') AC.resume(); });
 
 function readInput(r) {
-  const km = KEYMAP[r.idx], solo = riders.length === 1, t = touchState[r.idx], b = bots[r.idx];
+  const km = KEYMAP[r.idx], solo = layout === 'solo', t = touchState[r.idx], b = bots[r.idx];
   const on = n => km[n].some(c => keys[c]) || (solo && SOLO_EXTRA[n].some(c => keys[c])) || !!b[n];
   const i = {
     pedal: on('pedal') || !!t.pedal, brake: on('brake') || !!t.brake,
@@ -526,10 +529,11 @@ const VIEW_HTML = p => `
 <div class="view" data-p="${p}">
   <div class="hud">
     <div class="hud-tl">
-      <div class="chip"><span>${riders.length > 1 ? 'P' + (p + 1) + ' time' : 'Time'}</span><b class="h-time">0:00.00</b></div>
+      <div class="chip"><span>${layout !== 'solo' ? 'P' + (p + 1) + ' time' : 'Time'}</span><b class="h-time">0:00.00</b></div>
       <div class="chip"><span>Score</span><b class="h-score">0</b></div>
+      ${riders[1] && riders[1].remote ? '<div class="chip them"><span>Them</span><b class="h-them">0</b></div>' : ''}
     </div>
-    <div class="progress"><i></i></div>
+    <div class="progress"><i></i>${riders[1] && riders[1].remote ? '<u></u>' : ''}</div>
     <div class="h-trick"></div>
     <div class="h-pop"></div>
     <div class="h-speed"><b class="h-kmh">0</b><span>km/h</span></div>
@@ -557,12 +561,13 @@ const VIEW_HTML = p => `
 </div>`;
 function buildViews() {
   const v = $('views');
-  v.className = layout + (riders.length > 1 ? ' split' : '');
-  v.innerHTML = riders.map(r => VIEW_HTML(r.idx)).join('');
+  v.className = layout + (layout !== 'solo' ? ' split' : '');
+  v.innerHTML = riders.filter(r => !r.remote).map(r => VIEW_HTML(r.idx)).join('');
   for (const r of riders) {
+    if (r.remote) continue;
     const el = v.querySelector(`.view[data-p="${r.idx}"]`), q = s => el.querySelector(s);
     r.ui = { el, time: q('.h-time'), score: q('.h-score'), prog: q('.progress i'), trick: q('.h-trick'), pop: q('.h-pop'), kmh: q('.h-kmh'),
-      count: q('.countdown'), toast: q('.toast'), hint: q('.hint'), wait: q('.wait') };
+      count: q('.countdown'), toast: q('.toast'), hint: q('.hint'), wait: q('.wait'), them: q('.h-them'), themAt: q('.progress u') };
     q('.vreset').onclick = () => { if (mode === 'run' && !r.B.crashed) respawn(r); };
   }
 }
@@ -581,7 +586,7 @@ function makeRider(idx, bikeSpec, color) {
     idx, spec: bikeSpec, color, bike, B: {}, cs: { rv: V(), spin: V(), bv: V(), bspin: V() },
     cpIdx: 0, score: 0, time: 0, finished: false, dnf: false, result: null,
     stats: { tricks: 0, best: '', bestPts: 0, crashes: 0, air: 0 }, frames: [], recT: 0,
-    cam: new THREE.PerspectiveCamera(66, 1, 0.1, 700), camPos: V(), camLook: V(), shake: 0, prevBar: false,
+    cam: new THREE.PerspectiveCamera(66, 1, 0.1, 700), camPos: V(), camLook: V(), shake: 0, prevBar: false, side: 0, remote: false,
     ui: null, toastT: 0, popT: 0, hintT: 0,
   };
 }
@@ -621,7 +626,7 @@ function crash(r, reason) {
 }
 function respawn(r) {
   if (r.finished) return;
-  resetRider(r, world.C.cps[r.cpIdx], 3, riders.length > 1 ? (r.idx ? 1.4 : -1.4) : 0);
+  resetRider(r, world.C.cps[r.cpIdx], 3, r.side);
   toast(r, 'Back to checkpoint');
 }
 
@@ -844,6 +849,8 @@ function updateHUD(r, dt) {
   u.score.textContent = r.score.toLocaleString();
   u.kmh.textContent = Math.round(Math.abs(r.B.v) * 3.6);
   u.prog.style.width = clamp(r.B.u / world.C.L, 0, 1) * 100 + '%';
+  const o = u.them && riders[1];
+  if (o) { u.them.textContent = o.score.toLocaleString(); u.themAt.style.left = clamp(o.B.u / world.C.L, 0, 1) * 100 + '%'; }
   if (r.toastT > 0 && (r.toastT -= dt) <= 0) u.toast.style.opacity = 0;
   if (r.popT > 0 && (r.popT -= dt) <= 0) u.pop.style.opacity = 0;
   if (r.hintT > 0 && (r.hintT -= dt) <= 0) u.hint.style.opacity = 0;
@@ -853,13 +860,13 @@ function updateCoins() { $('coin-n').textContent = save.coins.toLocaleString(); 
 // =============================================================== game modes
 let mode = 'lobby', countdown = 0, lobbyAngle = 0, endTimer = -1, lastReplay = null, runPlayers = 1;
 const replays = [];
-const SCREENS = ['lobby', 'courses', 'versus', 'garage', 'replays', 'controls', 'settings'];
+const SCREENS = ['lobby', 'courses', 'versus', 'net', 'garage', 'replays', 'controls', 'settings'];
 const menuCam = { cam: camera, camPos: V(), camLook: V(), shake: 0 };
 
 function show(name) {
   for (const s of SCREENS) $('s-' + s).classList.toggle('hidden', s !== name);
-  $('coins').classList.toggle('hidden', !['lobby', 'courses', 'garage', 'versus'].includes(name));
-  ({ courses: renderCourses, garage: renderGarage, replays: renderReplays, settings: renderSettings, versus: renderVersus })[name]?.();
+  $('coins').classList.toggle('hidden', !['lobby', 'courses', 'garage', 'versus', 'net'].includes(name));
+  ({ courses: renderCourses, garage: renderGarage, replays: renderReplays, settings: renderSettings, versus: renderVersus, net: renderNet })[name]?.();
   updateCoins();
 }
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { audioInit(); show(b.dataset.go); }));
@@ -958,15 +965,22 @@ $('b-wipe').onclick = () => {
 };
 
 // ---- runs
-function startRun(courseId, players) {
+function startRun(courseId, players, isNet = false) {
   audioInit();
-  runPlayers = players;
+  runPlayers = players; netRun = isNet; rp = null;
   save.course = courseId; persist();
   const cfg = courseById(courseId);
   if (!world || world.cfg !== cfg) buildWorld(cfg);
   clearRiders();
   riders = [makeRider(0, bikeById(save.bike), save.color)];
   if (players > 1) riders.push(makeRider(1, bikeById(save.p2bike || 'jumper'), save.p2color ?? 1));
+  if (isNet) {
+    const tc = net.them.c === save.color ? (net.them.c + 1) % COLORS.length : net.them.c;     // never two identical riders
+    riders.push(makeRider(1, bikeById(net.them.b), tc));
+    riders[1].remote = true; net.buf = []; net.k = null;
+  }
+  const mySide = isNet && net.role === 'guest' ? 1.4 : -1.4;
+  if (riders.length > 1) { riders[0].side = mySide; riders[1].side = -mySide; }
   layout = players > 1 ? (save.layout === 'tb' || save.layout === 'ftf' ? 'tb' : 'lr') : 'solo';
   for (const s of SCREENS) $('s-' + s).classList.add('hidden');
   for (const id of ['coins', 's-pause', 's-results', 'replay-bar']) $(id).classList.add('hidden');
@@ -975,14 +989,16 @@ function startRun(courseId, players) {
   camera.clearViewOffset();
   buildViews(); clearTouch();
   for (const r of riders) {
-    resetRider(r, world.C.cps[0], 0, players > 1 ? (r.idx ? 1.4 : -1.4) : 0);
-    r.ui.count.textContent = '3';
+    resetRider(r, world.C.cps[0], 0, r.side);
+    if (r.remote) continue;
+    r.ui.count.textContent = isNet ? '' : '3';
+    if (isNet) { r.ui.wait.textContent = 'Waiting for the other device…'; r.ui.wait.classList.remove('hidden'); }
     riderCam(r, 0, true);
   }
   mode = 'run'; countdown = 3.2; endTimer = -1;
   checkRotate();
   save.runs++; persist();
-  if (save.runs <= 2 && players === 1) {
+  if (save.runs <= 2 && players === 1 && !isNet) {
     const r = riders[0], k = isTouch ? ['POP', 'BRAKE', 'PEDAL', '◀ ▶'] : ['Space', 'S', 'W', 'A / D'];
     setTimeout(() => hint(r, `Hold ${k[0]} on the way up a jump, let go at the lip to pop higher.`, 5), 3500);
     setTimeout(() => hint(r, `In the air: ${k[1]} = backflip, ${k[2]} = frontflip, ${k[3]} = spin. Land lined up with the slope.`, 6), 10000);
@@ -994,31 +1010,34 @@ function finishRider(r) {
   const cfg = world.cfg, bonus = Math.max(0, Math.round((cfg.par - r.time) * 25));
   r.result = { time: r.time, bonus, total: r.score + bonus };
   popup(r, 'FINISH!'); sfx('cp');
-  if (riders.some(o => !o.finished)) { r.ui.wait.classList.remove('hidden'); if (endTimer < 0) endTimer = 60; }
+  if (riders.some(o => !o.finished)) { r.ui.wait.textContent = 'Finished! Waiting for the other rider…'; r.ui.wait.classList.remove('hidden'); if (endTimer < 0) endTimer = netRun ? 75 : 60; }
   else endRun();
 }
 function endRun() {
   endTimer = -1;
   const cfg = world.cfg;
   for (const r of riders) if (!r.finished) { r.finished = true; r.dnf = true; r.result = { time: r.time, bonus: 0, total: r.score }; }
+  if (netRun) netSnapshot();
   let coins = 0;
-  for (const r of riders) { r.coins = Math.floor(r.result.total / 120) + (r.dnf ? 0 : 15); coins += r.coins; }
+  const mine = riders.filter(r => !r.remote);       // a linked rider's coins and bests belong to their device
+  for (const r of riders) { r.coins = Math.floor(r.result.total / 120) + (r.dnf ? 0 : 15); if (!r.remote) coins += r.coins; }
   save.coins += coins;
-  const top = Math.max(...riders.map(r => r.result.total));
+  const top = Math.max(...mine.map(r => r.result.total));
   const prev = save.best[cfg.id], isBest = !prev || top > prev.score;
-  if (isBest) { const w = riders.find(r => r.result.total === top); save.best[cfg.id] = { score: top, time: w.result.time }; }
+  if (isBest) { const w = mine.find(r => r.result.total === top); save.best[cfg.id] = { score: top, time: w.result.time }; }
   persist();
   const rep = {
     course: cfg, riders: riders.map(r => ({ spec: r.spec, color: r.color, frames: r.frames })),
     time: Math.max(...riders.map(r => r.time)), score: top,
-    label: riders.length > 1 ? '2 players' : riders[0].spec.name,
+    net: netRun, label: netRun ? '2 devices' : riders.length > 1 ? '2 players' : riders[0].spec.name,
     when: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   };
   replays.unshift(rep); if (replays.length > 6) replays.pop();
   lastReplay = rep;
+  const ran = riders;
   setTimeout(() => {
-    if (mode !== 'run') return;
-    mode = 'results';
+    if (mode !== 'run' || riders !== ran) return;
+    mode = 'results'; $('s-pause').classList.add('hidden');
     $('touch-top').classList.add('hidden');
     document.querySelectorAll('.view .touch, .view .vreset').forEach(e => e.classList.add('hidden'));
     showResults(isBest);
@@ -1035,8 +1054,8 @@ function showResults(isBest) {
     $('r-stats').innerHTML = rows.map(x => `<span>${esc(x[0])}</span><b>${esc(x[1])}</b>`).join('') + `<span class="total">Total</span><b class="total">${res.total.toLocaleString()}</b>`;
   } else {
     const [a, b] = riders, ta = a.result.total, tb = b.result.total;
-    $('r-title').textContent = ta === tb ? 'It’s a draw!' : `Player ${ta > tb ? 1 : 2} wins!`;
-    const rows = [['', 'P1', 'P2'],
+    $('r-title').textContent = ta === tb ? 'It’s a draw!' : netRun ? (ta > tb ? 'You win!' : 'They win!') : `Player ${ta > tb ? 1 : 2} wins!`;
+    const rows = [['', ...(netRun ? ['You', 'Them'] : ['P1', 'P2'])],
       ['Time', a.dnf ? 'DNF' : fmt(a.result.time), b.dnf ? 'DNF' : fmt(b.result.time)],
       ['Tricks', a.score.toLocaleString(), b.score.toLocaleString()],
       ['Time bonus', '+' + a.result.bonus, '+' + b.result.bonus],
@@ -1048,22 +1067,152 @@ function showResults(isBest) {
       `<span class="total">Total</span><b class="total${ta >= tb ? ' win' : ''}">${ta.toLocaleString()}</b><b class="total${tb >= ta ? ' win' : ''}">${tb.toLocaleString()}</b>`;
   }
   $('s-results').classList.remove('hidden');
+  netButtons();
   sfx('coin');
 }
-$('b-again').onclick = () => startRun(save.course, runPlayers);
-$('b-lobby').onclick = goLobby;
+$('b-again').onclick = () => { if (netRun && net.on) hostStart(save.course); else startRun(save.course, runPlayers); };
+$('b-lobby').onclick = () => { const back = netRun && net.on; goLobby(); if (back) show('net'); };
 $('b-watch').onclick = () => lastReplay && startReplay(lastReplay);
 
 function togglePause(force) {
+  if (netRun && (mode === 'run' || mode === 'paused')) {      // linked race: a menu, but the clock keeps running
+    if (document.hidden) return;
+    $('s-pause').classList.toggle('hidden', !(force ?? $('s-pause').classList.contains('hidden')));
+    netButtons(); clearTouch(); return;
+  }
   const want = force ?? mode !== 'paused';
-  if (want && mode === 'run') { mode = 'paused'; $('s-pause').classList.remove('hidden'); clearTouch(); }
+  if (want && mode === 'run') { mode = 'paused'; $('s-pause').classList.remove('hidden'); netButtons(); clearTouch(); }
   else if (!want && mode === 'paused') { mode = 'run'; $('s-pause').classList.add('hidden'); }
 }
 $('b-resume').onclick = () => togglePause(false);
 $('b-restart').onclick = () => startRun(save.course, runPlayers);
-$('b-quit').onclick = goLobby;
+$('b-quit').onclick = () => { if (netRun) leaveNet(); goLobby(); };
 $('t-pause').onclick = () => togglePause(true);
 document.addEventListener('visibilitychange', () => { if (document.hidden) togglePause(true); });
+
+// =============================================================== two linked devices
+// Each device simulates only its own rider and shares: its bike, which run it is in,
+// and a snapshot (pose, time, score, result). The host picks trails and says "go".
+// Everything that arrives is checked before use.
+let netRun = false;
+const freshNet = () => ({ link: null, role: null, on: false, code: '', msg: '', n: 0, run: null, rd: 0, go: 0, them: { b: 'jumper', c: 1 }, buf: [], k: null });
+let net = freshNet();
+const num = (v, lo, hi, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : d);
+const r3 = v => Math.round(v * 1000) / 1000;
+
+function connect(role, code) {
+  audioInit(); leaveNet();
+  net.role = role;
+  const me = net;                                   // ignore callbacks from an older link
+  const cur = f => (...a) => { if (net === me) f(...a); };
+  net.msg = role === 'host' ? 'Making a game…' : 'Looking for that game…';
+  net.link = openLink(role, code, {
+    getState: () => ({ b: save.bike, c: save.color, run: me.run, rd: me.rd, go: me.go, k: me.k }),
+    onCode: cur(c => { net.code = c; net.msg = ''; renderNet(); }),
+    onJoined: cur(() => { net.on = true; net.msg = ''; sfx('cp'); renderNet(); }),
+    onState: cur(onNetState),
+    onLeft: cur(() => { netGone(); if (net.role === 'guest') { net = freshNet(); net.msg = 'The other device left the game.'; } renderNet(); netButtons(); }),
+    onFail: cur(m => { netGone(); net = freshNet(); net.msg = m; renderNet(); netButtons(); }),
+  });
+  renderNet();
+}
+function leaveNet() { if (net.link) net.link.close(); net = freshNet(); }
+function netGone() {                                // other rider vanished: finish the run alone
+  Object.assign(net, { on: false, run: null, rd: 0, go: net.n, k: null, them: { b: 'jumper', c: 1 } });
+  const r = riders[1];
+  if (!netRun || mode !== 'run' || !r || !r.remote || r.finished) return;
+  r.finished = r.dnf = true; r.result = { time: r.time, bonus: 0, total: r.score };
+  r.bike.root.visible = r.bike.rider.visible = false;
+  riders[0].ui.wait.classList.add('hidden');
+  toast(riders[0], 'The other rider left', 3);
+  if (riders[0].finished) endRun();
+}
+function hostStart(courseId) {
+  if (!net.on || net.role !== 'host') return;
+  net.n = (net.n || Math.floor(Math.random() * 1e6)) + 1;
+  net.run = { n: net.n, c: courseId };
+  startRun(courseId, 1, true);
+}
+function onNetState(s) {
+  if (!s || typeof s !== 'object') return;
+  net.them = { b: bikeById(s.b).id, c: Math.floor(num(s.c, 0, COLORS.length - 1)) };
+  if (net.role === 'guest') {
+    const run = s.run;
+    if (run && Number.isInteger(run.n) && run.n !== net.n && COURSES.some(c => c.id === run.c)) {
+      net.n = run.n; startRun(run.c, 1, true); net.rd = run.n;
+    }
+    if (net.n && s.go === net.n) net.go = net.n;
+  } else if (net.run && s.rd === net.n) net.go = net.n;
+  const k = s.k, r = riders[1];
+  if (!k || typeof k !== 'object' || k.n !== net.n || !netRun || mode !== 'run' || !r || !r.remote) return;
+  if (Array.isArray(k.p) && k.p.length === 19 && k.p.every(v => typeof v === 'number' && Math.abs(v) < 1e5)) {
+    const last = net.buf[net.buf.length - 1];
+    if (!last || k.t !== last.t) net.buf.push({ at: performance.now(), t: k.t, p: k.p });
+    if (net.buf.length > 40) net.buf.shift();
+  }
+  if (r.finished) return;
+  r.time = num(k.t, 0, 3600); r.score = Math.round(num(k.s, 0, 1e7));
+  const f = k.f;
+  if (f && typeof f === 'object') {
+    const bonus = Math.round(num(f.b, 0, 1e5));
+    r.finished = true; r.dnf = !!f.d; r.result = { time: r.time, bonus, total: r.score + bonus };
+    r.stats.best = String(f.best || '').slice(0, 40); r.stats.crashes = Math.round(num(f.cr, 0, 999));
+    if (riders[0].finished) endRun();
+    else { toast(riders[0], 'They finished! 60 seconds left', 3); endTimer = 60; }
+  }
+}
+function netSnapshot() {
+  const r = riders[0], f = r.result;
+  net.k = { n: net.n, p: currentPose(r).map(r3), t: r3(r.time), s: r.score, f: f ? { b: f.bonus, d: r.dnf ? 1 : 0, best: r.stats.best, cr: r.stats.crashes } : null };
+}
+// Draw the other rider slightly in the past, blending between the two nearest snapshots.
+const ANGLES = new Set([3, 4, 5, 18]);
+function remoteStep(r, dt, now) {
+  const buf = net.buf, at = performance.now() - 130;
+  let p = null;
+  if (!buf.length) p = currentPose(r);
+  else {
+    let i = buf.length - 1; while (i > 0 && buf[i].at > at) i--;
+    const a = buf[i], b = buf[i + 1] || a, t = b === a ? 0 : clamp((at - a.at) / Math.max(1, b.at - a.at), 0, 1);
+    const jump = Math.hypot(b.p[0] - a.p[0], b.p[2] - a.p[2]) > 8 || a.p[10] !== b.p[10];
+    if (jump) p = b.p;
+    else {
+      const q = a.p[14] * b.p[14] + a.p[15] * b.p[15] + a.p[16] * b.p[16] + a.p[17] * b.p[17] < 0 ? -1 : 1;
+      p = a.p.map((v, j) => ANGLES.has(j) ? v + wrap(b.p[j] - v) * t : j >= 14 && j <= 17 ? lerp(v, b.p[j] * q, t) : lerp(v, b.p[j], t));
+      const l = Math.hypot(p[14], p[15], p[16], p[17]) || 1; for (let j = 14; j < 18; j++) p[j] /= l;
+    }
+    Object.assign(r.B, { x: p[0], y: p[1], z: p[2], u: -p[2] });
+  }
+  applyPose(r.bike, p);
+  r.recT += dt;
+  if (countdown <= 0 && r.recT >= 1 / 30 && r.frames.length < 30 * 60 * 6) { r.recT = 0; r.frames.push(p); }
+}
+function netButtons() {                             // pause and results buttons depend on who may restart
+  const linked = netRun && net.on, guest = linked && net.role === 'guest';
+  $('pause-title').textContent = netRun ? 'Menu' : 'Paused';
+  $('pause-note').classList.toggle('hidden', !netRun);
+  $('b-restart').classList.toggle('hidden', netRun);
+  $('b-quit').textContent = netRun ? 'Leave the race' : 'Quit to lobby';
+  $('b-again').disabled = guest; $('b-again').textContent = guest ? 'Host starts the next race' : 'Ride again';
+  $('b-lobby').textContent = linked ? 'Pick a trail / bikes' : 'Lobby';
+}
+function renderNet() {
+  const open = !!net.link, host = net.role === 'host';
+  $('n-start').classList.toggle('hidden', open); $('n-room').classList.toggle('hidden', !open);
+  $('n-msg').textContent = net.msg; $('n-msg').classList.toggle('hidden', !net.msg);
+  $('n-codebox').classList.toggle('hidden', !(host && net.code && !net.on)); $('n-code').textContent = net.code;
+  $('n-linked').classList.toggle('hidden', !net.on);
+  $('n-linked').textContent = host ? 'Linked! Pick a trail to start the race on both devices.' : 'Linked! The other device picks the trail, and the race starts here by itself.';
+  $('n-pick').classList.toggle('hidden', !(net.on && host));
+  $('n-courses').innerHTML = courseItems();
+  $('n-courses').querySelectorAll('[data-c]').forEach(el => el.onclick = () => hostStart(el.dataset.c));
+  $('n-join').disabled = $('n-input').value.length !== CODE_LEN;
+}
+$('n-host').onclick = () => connect('host');
+$('n-input').addEventListener('input', () => { $('n-input').value = cleanCode($('n-input').value); $('n-join').disabled = $('n-input').value.length !== CODE_LEN; });
+$('n-form').addEventListener('submit', e => { e.preventDefault(); const c = cleanCode($('n-input').value); $('n-input').blur(); if (c.length === CODE_LEN) connect('guest', c); });
+$('n-leave').onclick = () => { leaveNet(); renderNet(); };
+addEventListener('pagehide', e => { if (!e.persisted) leaveNet(); });
 
 // ---- replays (always shown full screen; every rider of the run is played back)
 let rp = null;
@@ -1078,7 +1227,7 @@ function startReplay(rep) {
   $('views').innerHTML = '';
   $('replay-bar').classList.remove('hidden');
   camera.clearViewOffset();
-  const cams = rep.riders.length > 1 ? ['Chase P1', 'Chase P2', 'Trackside', 'Orbit'] : ['Chase cam', 'Trackside', 'Orbit'];
+  const cams = rep.riders.length > 1 ? [...(rep.net ? ['Chase you', 'Chase them'] : ['Chase P1', 'Chase P2']), 'Trackside', 'Orbit'] : ['Chase cam', 'Trackside', 'Orbit'];
   rp = { rep, t: 0, playing: true, speed: 1, cam: 0, cams, dur: Math.max(...rep.riders.map(x => x.frames.length)) / 30 };
   mode = 'replay';
   replayStep(0, true);
@@ -1098,7 +1247,7 @@ function replayStep(dt, snap) {
   const fr = rp.rep.riders.map((x, i) => { const f = x.frames[clamp(Math.floor(rp.t * 30), 0, x.frames.length - 1)]; applyPose(riders[i].bike, f); return f; });
   $('rp-scrub').value = Math.round(rp.t / rp.dur * 1000);
   const name = rp.cams[rp.cam], C = world.C;
-  const fi = name === 'Chase P2' ? 1 : 0, f = fr[fi];
+  const fi = riders.length > 1 && rp.cam === 1 ? 1 : 0, f = fr[fi];
   const tx = f[10] ? f[11] : f[0], ty = f[10] ? f[12] : f[1], tz = f[10] ? f[13] : f[2];
   if (name.startsWith('Chase')) chaseCam(menuCam, dt, f[0], f[1], f[2], f[18], false, snap);
   else if (name === 'Trackside') {
@@ -1130,15 +1279,19 @@ function frame(now) {
     sunFollow(B.x, B.y, B.z);
     applyPose(r.bike, currentPose(r));
   } else if (mode === 'run') {
-    if (countdown > 0) {
+    const held = netRun && net.on && net.go !== net.n;          // both devices must be loaded first
+    if (countdown > 0 && !held) {
+      if (netRun) riders[0].ui.wait.classList.add('hidden');
       const before = Math.ceil(countdown); countdown -= dt;
-      for (const r of riders) r.ui.count.textContent = countdown > 0 ? Math.ceil(countdown) : '';
+      for (const r of riders) if (r.ui) r.ui.count.textContent = countdown > 0 ? Math.ceil(countdown) : '';
       if (Math.ceil(countdown) !== before) sfx(countdown > 0 ? 'tick' : 'go');
       if (countdown <= 0) for (const r of riders) toast(r, 'GO!', 0.8);
     }
     if (endTimer > 0 && (endTimer -= dt) <= 0) endRun();
     for (const r of riders) {
+      if (r.remote) { remoteStep(r, dt, now); continue; }
       let inp = readInput(r);
+      if (netRun && !$('s-pause').classList.contains('hidden')) inp = {};
       if (countdown > 0 || r.finished) { inp = { brake: true }; r.B.crouch = 0; }
       physics(r, dt, inp);
       if (countdown <= 0 && !r.finished) {
@@ -1154,6 +1307,7 @@ function frame(now) {
       updateHUD(r, dt);
       maxV = Math.max(maxV, Math.abs(r.B.v));
     }
+    if (netRun) netSnapshot();
   } else if (mode === 'replay') replayStep(dt, false);
   else if (mode === 'paused' || mode === 'results') for (const r of riders) updateHUD(r, dt);
 
@@ -1168,7 +1322,7 @@ function frame(now) {
 
 function render() {
   const inRun = mode === 'run' || mode === 'paused' || mode === 'results';
-  if (inRun && riders.length > 1) {
+  if (inRun && layout !== 'solo') {
     renderer.setScissorTest(true);
     for (const r of riders) {
       const v = viewRect(r);
@@ -1181,7 +1335,7 @@ function render() {
     renderer.setViewport(0, 0, innerWidth, innerHeight);
   } else {
     let cam = camera;
-    if (inRun) { cam = riders[0].cam; cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+    if (inRun) { cam = riders[0].cam; cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); sunFollow(riders[0].B.x, riders[0].B.y, riders[0].B.z); }
     else if (mode === 'replay') { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
     renderer.render(scene, cam);
   }
@@ -1194,4 +1348,4 @@ $('loading').remove();
 requestAnimationFrame(frame);
 
 // hook for automated tests
-window.__ml = { bots, get riders() { return riders; }, get mode() { return mode; }, get world() { return world; }, save, startRun, replays };
+window.__ml = { bots, get riders() { return riders; }, get mode() { return mode; }, get world() { return world; }, save, startRun, replays, get net() { return net; } };

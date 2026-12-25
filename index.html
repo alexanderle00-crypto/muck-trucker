@@ -30,7 +30,8 @@
     <p class="sub">Downhill, dirt jumps and freestyle tricks. Pump the backsides, pop the lips, land it clean.</p>
     <nav>
       <button class="big" data-go="courses">Ride</button>
-      <button class="big alt" data-go="versus">2 players</button>
+      <button class="big alt" data-go="versus">2 players, 1 screen</button>
+      <button class="big alt" data-go="net">2 devices</button>
       <button data-go="garage">Garage</button>
       <button data-go="replays">Replays</button>
       <button data-go="controls">Controls</button>
@@ -64,6 +65,31 @@
     </div>
     <h3>Pick a trail to start</h3>
     <div id="vs-courses" class="list"></div>
+    <button class="back" data-go="lobby">Back</button>
+  </div>
+</section>
+
+<section id="s-net" class="screen hidden">
+  <div class="side">
+    <h2>2 devices</h2>
+    <p class="fine">Race someone on their own iPad, phone or computer. Each of you gets the full screen and rides your own garage bike.</p>
+    <p id="n-msg" class="note hidden" role="status"></p>
+    <div id="n-start">
+      <h3>On the first device</h3>
+      <button id="n-host" class="big">Host a game</button>
+      <h3>On the second device</h3>
+      <form id="n-form">
+        <input id="n-input" type="text" placeholder="CODE" aria-label="Game code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go">
+        <button id="n-join" type="submit" disabled>Join</button>
+      </form>
+      <p class="fine">Use the same Wi-Fi if you can. Both devices need internet to find each other.</p>
+    </div>
+    <div id="n-room" class="hidden">
+      <div id="n-codebox"><p>Open <b>2 devices</b> on the other device and type this code:</p><div id="n-code"></div><p class="fine">Waiting for them to join…</p></div>
+      <p id="n-linked" class="note ok hidden" role="status"></p>
+      <div id="n-pick" class="hidden"><div id="n-courses" class="list"></div></div>
+      <button id="n-leave" class="ghost">Leave this game</button>
+    </div>
     <button class="back" data-go="lobby">Back</button>
   </div>
 </section>
@@ -133,7 +159,8 @@
 
 <section id="s-pause" class="screen dim hidden">
   <div class="card">
-    <h2>Paused</h2>
+    <h2 id="pause-title">Paused</h2>
+    <p id="pause-note" class="fine hidden">The race keeps going while this is open.</p>
     <button id="b-resume" class="big">Resume</button>
     <button id="b-restart">Restart run</button>
     <button id="b-quit">Quit to lobby</button>
